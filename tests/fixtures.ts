@@ -1,26 +1,21 @@
 import { test as base, expect } from '@playwright/test';
-
-/**
- * Network evidence fixture - a working example of Playwright's fixture
- * architecture (studied in stage 01).
- *
- * Records every failed request and every HTTP >= 400 response during a test.
- * When the test fails, the log is attached to the report as
- * `network-failures.txt`, tagged [first-party] (same origin as baseURL) or
- * [third-party] - so a failure report can tell "the app misbehaved" apart
- * from "an external dependency or the environment misbehaved".
- *
- * Evidence is kept in memory and only attached on failure, so it behaves
- * identically headed (workshop laptops) and headless (CI). The fixture is
- * `auto`, so every test gets it without asking.
- *
- * Specs import { test, expect } from this file instead of '@playwright/test'.
- */
+import { createApp, type App } from '../src/app';
+import type { Shop, Verify } from '../src/types';
+import { login } from '../src/actions/login';
+import { addToCart, goToCart } from '../src/actions/cart';
+import {
+  startCheckout,
+  fillCheckoutForm,
+  placeOrder,
+  verifyOrderComplete,
+  verifyStillOnCheckout,
+  verifyFieldError,
+} from '../src/actions/checkout';
 
 /** Hard cap so a redirect loop or a hammering retry can't grow the log unbounded. */
 const MAX_ENTRIES = 100;
 
-export const test = base.extend<{ _networkEvidence: void }>({
+export const test = base.extend<{ _networkEvidence: void; app: App; shop: Shop; verify: Verify }>({
   _networkEvidence: [
     async ({ page, baseURL }, use, testInfo) => {
       const entries: string[] = [];
@@ -61,6 +56,29 @@ export const test = base.extend<{ _networkEvidence: void }>({
     },
     { auto: true },
   ],
+
+  app: async ({ page }, use) => {
+    await use(createApp(page));
+  },
+
+  shop: async ({ app }, use) => {
+    await use({
+      login:            (u, p) => login(app, u, p),
+      addToCart:        (id)   => addToCart(app, id),
+      goToCart:         ()     => goToCart(app),
+      startCheckout:    ()     => startCheckout(app),
+      fillCheckoutForm: (fn, ln, z) => fillCheckoutForm(app, fn, ln, z),
+      placeOrder:       ()     => placeOrder(app),
+    });
+  },
+
+  verify: async ({ app }, use) => {
+    await use({
+      orderComplete:    ()     => verifyOrderComplete(app),
+      stillOnCheckout:  ()     => verifyStillOnCheckout(app),
+      fieldError:       (f, m) => verifyFieldError(app, f, m),
+    });
+  },
 });
 
 export { expect };
